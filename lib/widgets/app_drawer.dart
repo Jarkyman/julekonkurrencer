@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-import 'about_dialog.dart';
+import '../theme/dimensions.dart';
 
 class AppDrawer extends StatelessWidget {
   const AppDrawer({
@@ -21,82 +21,92 @@ class AppDrawer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Drawer(
       child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.only(top: 40.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SwitchListTile(
-                title: const Text('Åbn kort automatisk'),
-                subtitle: const Text('Søg efter lokation i Maps'),
-                value: openMapsEnabled,
-                onChanged: onToggleOpenMaps,
+        child: ListView(
+          padding: const EdgeInsets.symmetric(vertical: Dimensions.lg),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Dimensions.gutter,
+                Dimensions.sm,
+                Dimensions.gutter,
+                Dimensions.xl,
               ),
-              ListTile(
-                leading: const Icon(Icons.notifications),
-                title: const Text('Påmindelser'),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  onOpenNotifications();
-                },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(
+                      Dimensions.controlRadius,
+                    ),
+                    child: Image.asset(
+                      'assets/icon.png',
+                      width: Dimensions.control,
+                      height: Dimensions.control,
+                    ),
+                  ),
+                  const SizedBox(height: Dimensions.md),
+                  Text('Julekonkurrencer', style: theme.textTheme.titleLarge),
+                ],
               ),
-              ListTile(
-                leading: const Icon(Icons.calendar_month_outlined),
-                title: const Text('Kalender'),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  onOpenPredefined();
-                },
+            ),
+            ListTile(
+              leading: const Icon(Icons.calendar_month_outlined),
+              title: const Text('Find julekalendere'),
+              onTap: () {
+                Navigator.of(context).pop();
+                onOpenPredefined();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.notifications_none_rounded),
+              title: const Text('Påmindelser'),
+              onTap: () {
+                Navigator.of(context).pop();
+                onOpenNotifications();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.info_outline),
+              title: const Text('Om appen'),
+              onTap: () {
+                Navigator.of(context).pop();
+                onShowAbout();
+              },
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: Dimensions.gutter,
+                vertical: Dimensions.md,
               ),
-              ListTile(
-                leading: const Icon(Icons.info_outline),
-                title: const Text('Om appen'),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  showAboutAppDialog(context);
-                },
+              child: Divider(),
+            ),
+            SwitchListTile(
+              title: const Text('Åbn lokation på kort'),
+              subtitle: const Text(
+                'Vis stedet på et kort, når du trykker på en fysisk kalender med en lokation.',
               ),
-              const Spacer(),
-              Align(
-                alignment: Alignment.center,
-                child: FutureBuilder<PackageInfo>(
-                  future: PackageInfo.fromPlatform(),
-                  builder: (context, snapshot) {
-                    final info = snapshot.data;
-                    final appName = info?.appName ?? 'App';
-                    final version = info?.version ?? '';
-                    return Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Text(
-                            version.isNotEmpty ? '$appName v$version' : appName,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 12,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                          const Padding(
-                            padding: EdgeInsets.only(top: 2),
-                            child: Text(
-                              'Hartvig Solutions ©',
-                              style: TextStyle(fontSize: 12),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
+              value: openMapsEnabled,
+              onChanged: onToggleOpenMaps,
+            ),
+            FutureBuilder<PackageInfo>(
+              future: PackageInfo.fromPlatform(),
+              builder: (context, snapshot) {
+                final version = snapshot.data?.version;
+                return Padding(
+                  padding: const EdgeInsets.all(Dimensions.gutter),
+                  child: Text(
+                    version == null
+                        ? 'Hartvig Solutions'
+                        : 'Hartvig Solutions · v$version',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                );
+              },
+            ),
+          ],
         ),
       ),
     );

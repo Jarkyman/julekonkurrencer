@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/dimensions.dart';
+
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,
@@ -18,30 +20,33 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(Dimensions.cardRadius),
+        border: Border.all(color: colors.outlineVariant),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: const EdgeInsets.all(Dimensions.gutter),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 72),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 8),
+            Icon(icon, color: colors.primary, size: Dimensions.icon),
+            const SizedBox(height: Dimensions.md),
+            Text(title, style: theme.textTheme.titleLarge),
+            const SizedBox(height: Dimensions.xs),
             Text(
               message,
-              textAlign: TextAlign.center,
-            ),
-            if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: onAction,
-                icon: const Icon(Icons.add),
-                label: Text(actionLabel!),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+                height: 1.4,
               ),
+            ),
+            if (actionLabel case final label?) ...[
+              const SizedBox(height: Dimensions.md),
+              FilledButton.tonal(onPressed: onAction, child: Text(label)),
             ],
           ],
         ),

@@ -26,10 +26,7 @@ class HomeLoadResult {
 }
 
 class OnboardingOutcome {
-  OnboardingOutcome({
-    required this.newEntries,
-    this.reminderTime,
-  });
+  OnboardingOutcome({required this.newEntries, this.reminderTime});
 
   final List<AdventCalendarEntry> newEntries;
   final TimeOfDay? reminderTime;
@@ -52,11 +49,11 @@ class HomeManager {
     final entries = await storage.loadEntries();
     final manualOrder = await storage.manualOrderEnabled();
     await doneToday.clearAllNotToday();
-    final updated = <AdventCalendarEntry>[];
-    for (final entry in entries) {
-      final isDone = await doneToday.isDone(entry.id);
-      updated.add(entry.copyWith(doneToday: isDone));
-    }
+    final doneIds = await doneToday.doneIdsOn(DateTime.now());
+    final updated = [
+      for (final entry in entries)
+        entry.copyWith(doneToday: doneIds.contains(entry.id)),
+    ];
     final hasSeenOnboarding = await storage.hasSeenOnboarding();
     final predefined =
         hasSeenOnboarding ? <AdventCalendarEntry>[] : await predefinedLoader.load();

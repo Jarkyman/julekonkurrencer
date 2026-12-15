@@ -1,14 +1,13 @@
-import 'dart:async';
-
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../models/advent_calendar_entry.dart';
-import '../theme/app_theme.dart';
-import '../theme/responsive.dart';
+import '../theme/dimensions.dart';
+import '../widgets/advent_panel.dart';
 import '../widgets/predefined_card.dart';
 import '../widgets/primary_button.dart';
+import '../widgets/reminder_time_picker.dart';
+import '../widgets/screen_content.dart';
 
 class OnboardingResult {
   OnboardingResult({
@@ -40,20 +39,12 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen>
     with WidgetsBindingObserver {
-  final _pageController = PageController();
   final Set<String> _selected = {};
-  int _page = 0;
+  int _step = 0;
   bool _notificationsAllowed = false;
+  bool _permissionRequested = false;
+  bool _requestPending = false;
   TimeOfDay _time = const TimeOfDay(hour: 9, minute: 0);
-  Timer? _pollTimer;
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    _stopPolling();
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
 
   @override
   void initState() {
@@ -62,297 +53,203 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _page == 2) {
-      _askPermissionIfNeeded();
+    if (state == AppLifecycleState.resumed &&
+        _permissionRequested &&
+        !_requestPending &&
+        !_notificationsAllowed) {
+      _refreshPermission();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final padding = Responsive.screenPadding(context);
+    final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: AppColors.surface,
       body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(padding.left, 24, padding.right, 12),
-              child: Text(
-                'Velkommen til JuleKonkurrencer',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: AppColors.text.withValues(alpha: 0.7),
-                      fontWeight: FontWeight.w600,
+        child: ScreenContent(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              Dimensions.gutter,
+              Dimensions.sm,
+              Dimensions.gutter,
+              Dimensions.md,
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    if (_step > 0)
+                      IconButton(
+                        tooltip: 'Forrige trin',
+                        onPressed: () => setState(() => _step--),
+                        icon: const BackButtonIcon(),
+                      ),
+                    Expanded(
+                      child: Text(
+                        'Trin ${_step + 1} af 3',
+                        style: theme.textTheme.labelLarge,
+                      ),
                     ),
-              ),
-            ),
-            Expanded(
-              child: PageView(
-                controller: _pageController,
-                onPageChanged: _onPageChanged,
-                children: [
-                  _buildIntro(padding),
-                  _buildPredefined(padding),
-                  _buildNotifications(padding),
-                ],
-              ),
-            ),
-            _buildFooter(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildIntro(EdgeInsets padding) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(padding.left, 32, padding.right, 24),
-      child: Column(
-        children: [
-          const SizedBox(height: 32),
-          Text(
-            'Velkommen til\nJuleKonkurrencer',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: AppColors.text,
-              fontSize: 26,
-            ),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'Saml alle dine julekonkurrencer ét sted – apps, hjemmesider og fysiske kalendere – så du husker at deltage hver dag.',
-            textAlign: TextAlign.center,
-          ),
-          const Spacer(),
-          PrimaryButton(label: 'Kom i gang', onPressed: _nextPage),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPredefined(EdgeInsets padding) {
-    final entries = widget.predefined;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(padding.left, 16, padding.right, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Vælg kalendere',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: AppColors.text,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Vælg de kalendere du vil følge. Du kan altid tilføje flere senere.',
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 16),
-          Expanded(
-            child: GridView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 1.15,
-              ),
-              itemCount: entries.length,
-              itemBuilder: (context, index) {
-                final entry = entries[index];
-                final selected = _selected.contains(entry.id);
-                return PredefinedCard(
-                  entry: entry,
-                  selected: selected,
-                  onTap: () => setState(() {
-                    if (selected) {
-                      _selected.remove(entry.id);
-                    } else {
-                      _selected.add(entry.id);
-                    }
-                  }),
-                );
-              },
-            ),
-          ),
-          PrimaryButton(label: 'Fortsæt', onPressed: _nextPage),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNotifications(EdgeInsets padding) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(padding.left, 16, padding.right, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Opsæt påmindelser',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: AppColors.text,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Gå ikke glip af noget. Vælg et tidspunkt, så sender vi en daglig påmindelse.',
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 24),
-          _timePickerCard(),
-          const Spacer(),
-          PrimaryButton(label: 'Færdig', onPressed: _finish),
-        ],
-      ),
-    );
-  }
-
-  Widget _timePickerCard() {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.selection.withValues(
-          alpha: _notificationsAllowed ? 0.4 : 0.25,
-        ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.selection),
-      ),
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        children: [
-          SizedBox(
-            height: 160,
-            child: IgnorePointer(
-              ignoring: !_notificationsAllowed,
-              child: Opacity(
-                opacity: _notificationsAllowed ? 1 : 0.35,
-                child: CupertinoTimerPicker(
-                  mode: CupertinoTimerPickerMode.hm,
-                  initialTimerDuration: Duration(
-                    hours: _time.hour,
-                    minutes: _time.minute,
+                  ],
+                ),
+                const SizedBox(height: Dimensions.sm),
+                ExcludeSemantics(
+                  child: LinearProgressIndicator(
+                    value: (_step + 1) / 3,
+                    borderRadius: BorderRadius.circular(Dimensions.sm),
                   ),
-                  onTimerDurationChanged: (duration) {
-                    setState(() {
-                      _time = TimeOfDay(
-                        hour: duration.inHours % 24,
-                        minute: duration.inMinutes % 60,
-                      );
-                    });
+                ),
+                const SizedBox(height: Dimensions.lg),
+                Expanded(
+                  child: switch (_step) {
+                    0 => _buildIntro(context),
+                    1 => _buildPredefined(),
+                    _ => _buildNotifications(),
                   },
                 ),
-              ),
-            ),
-          ),
-          if (!_notificationsAllowed)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: TextButton(
-                onPressed: _openSettings,
-                child: const Text('Open settings to enable'),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFooter() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(3, (index) {
-              final active = index == _page;
-              return AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                margin: const EdgeInsets.symmetric(horizontal: 4),
-                width: active ? 18 : 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: active ? AppColors.primary : AppColors.surface,
-                  borderRadius: BorderRadius.circular(12),
+                const SizedBox(height: Dimensions.sm),
+                PrimaryButton(
+                  label: const ['Kom i gang', 'Fortsæt', 'Færdig'][_step],
+                  onPressed: _requestPending ? null : _advance,
                 ),
-              );
-            }),
+              ],
+            ),
           ),
-        ],
+        ),
       ),
     );
   }
 
-  void _nextPage() {
-    _pageController.nextPage(
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOut,
+  Widget _buildIntro(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListView(
+      children: [
+        const AdventPanel(
+          label: 'Julekonkurrencer',
+          title: 'Klar til jul',
+          description: 'En fast plads til alle dine julekalendere.',
+        ),
+        const SizedBox(height: Dimensions.xl),
+        const ScreenHeading(
+          title: 'Gør klar til december',
+          description: 'Vælg kalendere fra vores liste, eller tilføj dine egne. Hver dag kan du se, hvilke du allerede har besøgt.',
+        ),
+        const SizedBox(height: Dimensions.lg),
+        Text(
+          'Hjemmesider, apps, fysiske kalendere og e-mail',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 
-  void _finish() {
+  Widget _buildPredefined() {
+    return PredefinedCalendarList(
+      heading: const ScreenHeading(
+        title: 'Vælg dine kalendere',
+        description: 'Du kan altid tilføje flere senere.',
+      ),
+      entries: widget.predefined,
+      selectedIds: _selected,
+      onToggle: (id) => setState(() {
+        if (!_selected.remove(id)) _selected.add(id);
+      }),
+    );
+  }
+
+  Widget _buildNotifications() {
+    return ListView(
+      children: [
+        const ScreenHeading(
+          title: 'Vil du have en påmindelse?',
+          description: 'Få en besked på det tidspunkt, hvor det passer dig at åbne dagens låger.',
+        ),
+        const SizedBox(height: Dimensions.xl),
+        if (_notificationsAllowed)
+          ReminderTimePicker(
+            time: _time,
+            onChanged: (time) => setState(() => _time = time),
+          )
+        else
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.tonalIcon(
+              onPressed: _requestPending
+                  ? null
+                  : _permissionRequested && widget.onOpenSettings != null
+                  ? _openSettings
+                  : _requestPermission,
+              icon: const Icon(Icons.notifications_none_rounded),
+              label: Text(
+                _permissionRequested && widget.onOpenSettings != null
+                    ? 'Åbn systemindstillinger'
+                    : 'Slå påmindelser til',
+              ),
+            ),
+          ),
+        const SizedBox(height: Dimensions.md),
+        const Text('Du kan ændre påmindelser senere i appen.'),
+      ],
+    );
+  }
+
+  void _advance() {
+    if (_step < 2) {
+      setState(() => _step++);
+      return;
+    }
     Navigator.of(context).pop(
       OnboardingResult(
-        selectedPredefined: _selectedPredefinedEntries(),
+        selectedPredefined: widget.predefined
+            .where((entry) => _selected.contains(entry.id))
+            .toList(growable: false),
         notificationsEnabled: _notificationsAllowed,
         reminderTime: _notificationsAllowed ? _time : null,
       ),
     );
   }
 
-  List<AdventCalendarEntry> _selectedPredefinedEntries() {
-    return widget.predefined
-        .where((entry) => _selected.contains(entry.id))
-        .toList(growable: false);
-  }
-
-  void _onPageChanged(int index) {
-    setState(() => _page = index);
-    if (index == 2) {
-      _askPermissionIfNeeded();
-      _startPolling();
-    } else {
-      _stopPolling();
+  Future<void> _requestPermission() async {
+    setState(() => _requestPending = true);
+    try {
+      final request = widget.onRequestPermission;
+      if (request == null) {
+        await Permission.notification.request();
+        await _refreshPermission();
+      } else {
+        final granted = await request();
+        if (mounted) setState(() => _notificationsAllowed = granted);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _permissionRequested = true;
+          _requestPending = false;
+        });
+      }
     }
   }
 
-  Future<void> _askPermissionIfNeeded() async {
-    bool granted = false;
-    if (widget.onRequestPermission != null) {
-      granted = await widget.onRequestPermission!();
-    }
-    if (!granted) {
-      final status = await Permission.notification.status;
-      granted = status.isGranted || status.isLimited;
-    }
-    setState(() {
-      _notificationsAllowed = granted;
-    });
-
-    if (_notificationsAllowed) {
-      _stopPolling();
+  Future<void> _refreshPermission() async {
+    final status = await Permission.notification.status;
+    if (mounted) {
+      setState(
+        () => _notificationsAllowed = status.isGranted || status.isLimited,
+      );
     }
   }
 
   Future<void> _openSettings() async {
     await widget.onOpenSettings?.call();
-    await _askPermissionIfNeeded();
-  }
-
-  void _startPolling() {
-    _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-      _askPermissionIfNeeded();
-    });
-  }
-
-  void _stopPolling() {
-    _pollTimer?.cancel();
-    _pollTimer = null;
+    await _refreshPermission();
   }
 }

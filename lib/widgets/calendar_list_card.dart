@@ -1,62 +1,59 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
 
 import '../models/advent_calendar_entry.dart';
+import '../theme/dimensions.dart';
+import 'calendar_mark.dart';
 
-typedef CalendarEntryCallback =
-    Future<void> Function(AdventCalendarEntry entry);
-typedef CalendarReorderCallback =
-    void Function(List<AdventCalendarEntry> reorderedNotDone);
+const _listPadding = EdgeInsets.fromLTRB(
+  Dimensions.gutter,
+  Dimensions.sm,
+  Dimensions.gutter,
+  Dimensions.calendarListBottom,
+);
+
+typedef CalendarEntryCallback = Future<void> Function(
+  AdventCalendarEntry entry,
+);
+typedef CalendarReorderCallback = void Function(
+  List<AdventCalendarEntry> reorderedNotDone,
+);
 
 class CalendarListCard extends StatelessWidget {
   const CalendarListCard({
     super.key,
     required this.entries,
+    required this.header,
     required this.onOpen,
     required this.onEdit,
     required this.onDelete,
     required this.onToggleFavorite,
+    required this.onToggleDoneToday,
     required this.onReorder,
     this.allowReorder = true,
   });
 
   final List<AdventCalendarEntry> entries;
+  final Widget header;
   final CalendarEntryCallback onOpen;
   final CalendarEntryCallback onEdit;
   final CalendarEntryCallback onDelete;
   final CalendarEntryCallback onToggleFavorite;
+  final CalendarEntryCallback onToggleDoneToday;
   final CalendarReorderCallback onReorder;
   final bool allowReorder;
 
   @override
   Widget build(BuildContext context) {
-    final sections = _sections(entries);
-    if (sections.isEmpty) {
-      return Center(
-        child: Text(
-          'Ingen kalendere matcher filteret.',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-      );
-    }
-
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x15000000),
-            blurRadius: 12,
-            offset: Offset(0, 4),
-          ),
-        ],
-      ),
+    return SlidableAutoCloseBehavior(
       child: _CalendarSectionedList(
-        sections: sections,
+        header: header,
+        sections: _sections(entries),
         onOpen: onOpen,
         onEdit: onEdit,
         onDelete: onDelete,
         onToggleFavorite: onToggleFavorite,
+        onToggleDoneToday: onToggleDoneToday,
         onReorder: onReorder,
         allowReorder: allowReorder,
       ),
@@ -72,7 +69,7 @@ class CalendarListCard extends StatelessWidget {
         _Section(label: 'Favoritter', entries: favorites),
       if (notDone.isNotEmpty) _Section(label: 'I dag', entries: notDone),
       if (doneToday.isNotEmpty)
-        _Section(label: 'Færdige i dag', entries: doneToday),
+        _Section(label: 'Brugt i dag', entries: doneToday),
     ];
   }
 }
@@ -80,19 +77,23 @@ class CalendarListCard extends StatelessWidget {
 class _CalendarSectionedList extends StatelessWidget {
   const _CalendarSectionedList({
     required this.sections,
+    required this.header,
     required this.onOpen,
     required this.onEdit,
     required this.onDelete,
     required this.onToggleFavorite,
+    required this.onToggleDoneToday,
     required this.onReorder,
     required this.allowReorder,
   });
 
   final List<_Section> sections;
+  final Widget header;
   final CalendarEntryCallback onOpen;
   final CalendarEntryCallback onEdit;
   final CalendarEntryCallback onDelete;
   final CalendarEntryCallback onToggleFavorite;
+  final CalendarEntryCallback onToggleDoneToday;
   final CalendarReorderCallback onReorder;
   final bool allowReorder;
 
@@ -104,100 +105,84 @@ class _CalendarSectionedList extends StatelessWidget {
       flattened.addAll(section.entries.map(_SectionEntry.item));
     }
 
+    if (flattened.isEmpty) {
+      return ListView(
+        padding: _listPadding,
+        children: [
+          header,
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Dimensions.xl),
+            child: Text(
+              'Ingen kalendere matcher filteret.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+        ],
+      );
+    }
+
     if (!allowReorder) {
       return ListView.builder(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 88),
-        itemCount: flattened.length,
-        itemBuilder: (context, index) => _buildItem(flattened[index], index),
+        padding: _listPadding,
+        itemCount: flattened.length + 1,
+        itemBuilder: (context, index) => index == 0
+            ? header
+            : _buildItem(context, flattened[index - 1], index - 1),
       );
     }
 
     return ReorderableListView.builder(
       buildDefaultDragHandles: false,
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 88),
+      padding: _listPadding,
+      header: header,
       itemCount: flattened.length,
       onReorderItem: (oldIndex, newIndex) {
-        final from = flattened[oldIndex];
-        if (from.isHeader || from.entry!.doneToday) return;
+        final moving = flattened[oldIndex].entry;
+        if (moving == null || moving.doneToday) return;
 
-        final movingFavorite = from.entry!.isFavorite;
-
-        final favorites = flattened
-            .where(
-              (item) =>
-                  !item.isHeader &&
-                  !item.entry!.doneToday &&
-                  item.entry!.isFavorite,
-            )
-            .map((item) => item.entry!)
-            .toList();
-
-        final regular = flattened
-            .where(
-              (item) =>
-                  !item.isHeader &&
-                  !item.entry!.doneToday &&
-                  !item.entry!.isFavorite,
-            )
-            .map((item) => item.entry!)
-            .toList();
-
-        List<AdventCalendarEntry> working = movingFavorite
-            ? favorites
-            : regular;
-
-        final currentIndex = working.indexWhere((e) => e.id == from.entry!.id);
-        if (currentIndex == -1) return;
-
-        // Count how many items in the same section appear before the target slot.
-        int targetIndex = 0;
-        for (var i = 0; i < flattened.length; i++) {
-          if (i == newIndex) break;
-          final item = flattened[i];
-          if (!item.isHeader &&
-              !item.entry!.doneToday &&
-              item.entry!.isFavorite == movingFavorite) {
-            targetIndex++;
+        var sectionStart = 0;
+        final reordered = <AdventCalendarEntry>[];
+        for (final section in sections) {
+          final entries = section.entries;
+          final source = entries.indexOf(moving);
+          if (source == -1) {
+            reordered.addAll(entries.where((entry) => !entry.doneToday));
+          } else {
+            final firstRow = sectionStart + 1;
+            final target = (newIndex - firstRow).clamp(0, entries.length - 1);
+            final group = [...entries]..removeAt(source);
+            group.insert(target, moving);
+            reordered.addAll(group);
           }
+          sectionStart += entries.length + 1;
         }
-
-        // If dropping onto a header/done item, place at end of the section.
-        final toItem = flattened[newIndex.clamp(0, flattened.length - 1)];
-        final sameSection =
-            !toItem.isHeader &&
-            !toItem.entry!.doneToday &&
-            toItem.entry!.isFavorite == movingFavorite;
-        if (!sameSection) {
-          targetIndex = working.length - 1;
-        }
-
-        targetIndex = targetIndex.clamp(0, working.length - 1);
-
-        working = List<AdventCalendarEntry>.from(working);
-        final moved = working.removeAt(currentIndex);
-        working.insert(targetIndex, moved);
-
-        final reorderedNotDone = movingFavorite
-            ? [...working, ...regular]
-            : [...favorites, ...working];
-
-        onReorder(reorderedNotDone);
+        onReorder(reordered);
       },
       itemBuilder: (context, index) =>
-          _buildItem(flattened[index], index, true),
+          _buildItem(context, flattened[index], index, true),
     );
   }
 
-  Widget _buildItem(_SectionEntry entry, int index, [bool draggable = false]) {
+  Widget _buildItem(
+    BuildContext context,
+    _SectionEntry entry,
+    int index, [
+    bool draggable = false,
+  ]) {
     if (entry.isHeader) {
-      return Container(
+      return Padding(
         key: ValueKey('header-${entry.label}'),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Text(
-          entry.label!,
-          style: const TextStyle(
-            fontWeight: FontWeight.w700,
-            color: Colors.black87,
+        padding: const EdgeInsets.fromLTRB(
+          Dimensions.xs,
+          Dimensions.lg,
+          Dimensions.xs,
+          Dimensions.sm,
+        ),
+        child: Semantics(
+          header: true,
+          child: Text(
+            entry.label!,
+            style: Theme.of(context).textTheme.titleLarge,
           ),
         ),
       );
@@ -210,32 +195,114 @@ class _CalendarSectionedList extends StatelessWidget {
       onToggleFavorite: () => onToggleFavorite(cal),
     );
 
-    final content = draggable
+    final content = draggable && !cal.doneToday
         ? ReorderableDelayedDragStartListener(index: index, child: tile)
         : tile;
 
-    return Dismissible(
+    return _SwipeTile(
       key: ValueKey(cal.id),
-      background: const _SwipeBackground(
-        alignment: Alignment.centerLeft,
-        icon: Icons.edit,
-        color: Color(0xFFE0E7ED),
-      ),
-      secondaryBackground: const _SwipeBackground(
-        alignment: Alignment.centerRight,
-        icon: Icons.delete,
-        color: Color(0xFFFFE1E1),
-      ),
-      confirmDismiss: (direction) async {
-        if (direction == DismissDirection.startToEnd) {
-          await onEdit(cal);
-          return false;
-        } else {
-          await onDelete(cal);
-          return false;
-        }
-      },
+      doneToday: cal.doneToday,
+      onToggle: () => onToggleDoneToday(cal),
+      onEdit: () => onEdit(cal),
+      onDelete: () => onDelete(cal),
       child: content,
+    );
+  }
+}
+
+class _SwipeTile extends StatefulWidget {
+  const _SwipeTile({
+    super.key,
+    required this.doneToday,
+    required this.onToggle,
+    required this.onEdit,
+    required this.onDelete,
+    required this.child,
+  });
+
+  final bool doneToday;
+  final Future<void> Function() onToggle;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+  final Widget child;
+
+  @override
+  State<_SwipeTile> createState() => _SwipeTileState();
+}
+
+class _SwipeTileState extends State<_SwipeTile>
+    with SingleTickerProviderStateMixin {
+  late final _controller = SlidableController(this);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggleAndClose() async {
+    await _controller.close();
+    if (mounted) await widget.onToggle();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final statusLabel = widget.doneToday ? 'Ikke brugt' : 'Brugt i dag';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Dimensions.sm),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(Dimensions.cardRadius),
+        child: Slidable(
+          controller: _controller,
+          groupTag: 'calendars',
+          onActionPaneChanged: (pane) {
+            if (pane == ActionPaneType.start) _toggleAndClose();
+          },
+          startActionPane: ActionPane(
+            motion: const DrawerMotion(),
+            extentRatio: 0.30,
+            children: [
+              SlidableAction(
+                autoClose: false,
+                onPressed: (_) => _toggleAndClose(),
+                icon: widget.doneToday ? Icons.undo : Icons.check,
+                label: statusLabel,
+                backgroundColor: colors.primaryContainer,
+                foregroundColor: colors.onPrimaryContainer,
+              ),
+            ],
+          ),
+          endActionPane: ActionPane(
+            motion: const DrawerMotion(),
+            extentRatio: 0.50,
+            children: [
+              SlidableAction(
+                onPressed: (_) => widget.onEdit(),
+                icon: Icons.edit_outlined,
+                label: 'Redigér',
+                backgroundColor: colors.secondaryContainer,
+                foregroundColor: colors.onSecondaryContainer,
+              ),
+              SlidableAction(
+                onPressed: (_) => widget.onDelete(),
+                icon: Icons.delete_outline,
+                label: 'Slet',
+                backgroundColor: colors.errorContainer,
+                foregroundColor: colors.onErrorContainer,
+              ),
+            ],
+          ),
+          child: Material(
+            color: colors.surface,
+            shape: RoundedRectangleBorder(
+              side: BorderSide(color: colors.outlineVariant),
+              borderRadius: BorderRadius.circular(Dimensions.cardRadius),
+            ),
+            child: widget.child,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -254,32 +321,39 @@ class CalendarListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textDecoration = entry.doneToday
-        ? TextDecoration.lineThrough
-        : TextDecoration.none;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return ListTile(
       onTap: onTap,
-      leading: _LeadingIcon(entry: entry),
-      title: Text(
-        entry.name,
-        style: TextStyle(
-          fontWeight: FontWeight.w600,
-          decoration: textDecoration,
-        ),
+      minVerticalPadding: Dimensions.md,
+      contentPadding: const EdgeInsets.only(
+        left: Dimensions.md,
+        right: Dimensions.xs,
       ),
-      subtitle: Text(
-        _secondaryText(entry),
-        style: TextStyle(color: Colors.black54, decoration: textDecoration),
-      ),
-      trailing: IconButton(
-        tooltip: entry.isFavorite ? 'Fjern favorit' : 'Markér som favorit',
-        icon: Icon(
-          entry.isFavorite ? Icons.star : Icons.star_border_outlined,
-          color: entry.isFavorite
-              ? Theme.of(context).colorScheme.primary
-              : Colors.black54,
-        ),
-        onPressed: onToggleFavorite,
+      leading: CalendarMark(entry: entry),
+      title: Text(entry.name, style: theme.textTheme.titleMedium),
+      subtitle: Text(_secondaryText(entry)),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (entry.doneToday)
+            Icon(
+              Icons.check_circle_outline,
+              color: colors.primary,
+              semanticLabel: 'Brugt i dag',
+              size: Dimensions.icon,
+            ),
+          IconButton(
+            tooltip: entry.isFavorite ? 'Fjern favorit' : 'Markér som favorit',
+            icon: Icon(
+              entry.isFavorite ? Icons.star_rounded : Icons.star_border_rounded,
+              color: entry.isFavorite
+                  ? colors.primary
+                  : colors.onSurfaceVariant,
+            ),
+            onPressed: onToggleFavorite,
+          ),
+        ],
       ),
     );
   }
@@ -289,71 +363,14 @@ class CalendarListTile extends StatelessWidget {
       case CalendarType.website:
         return 'Webkalender';
       case CalendarType.app:
-        return 'App-kalender';
+        return 'Appkalender';
       case CalendarType.physical:
         return entry.location?.isNotEmpty == true
             ? entry.location!
             : 'Fysisk kalender';
       case CalendarType.email:
-        return 'E-mail påmindelse';
+        return 'E-mailkalender';
     }
-  }
-}
-
-class _LeadingIcon extends StatelessWidget {
-  const _LeadingIcon({required this.entry});
-
-  final AdventCalendarEntry entry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 48,
-      height: 48,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Icon(
-        entry.doneToday ? Icons.check_circle : _iconForType(entry.type),
-        color: Theme.of(context).colorScheme.primary,
-      ),
-    );
-  }
-
-  IconData _iconForType(CalendarType type) {
-    switch (type) {
-      case CalendarType.website:
-        return Icons.public;
-      case CalendarType.app:
-        return Icons.phone_iphone;
-      case CalendarType.physical:
-        return Icons.store_mall_directory;
-      case CalendarType.email:
-        return Icons.mail_outline;
-    }
-  }
-}
-
-class _SwipeBackground extends StatelessWidget {
-  const _SwipeBackground({
-    required this.alignment,
-    required this.icon,
-    required this.color,
-  });
-
-  final Alignment alignment;
-  final IconData icon;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      alignment: alignment,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      color: color,
-      child: Icon(icon, color: Colors.black54),
-    );
   }
 }
 

@@ -1,9 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/advent_calendar_entry.dart';
 import '../services/analytics_service.dart';
 import '../services/calendar_launcher.dart';
 import '../services/calendar_storage.dart';
+import '../theme/dimensions.dart';
+import '../widgets/about_dialog.dart';
+import '../widgets/home_overview.dart';
+import '../widgets/screen_content.dart';
 import '../widgets/widgets.dart';
 import '../widgets/reminder_settings_sheet.dart';
 import 'edit_entry_screen.dart';
@@ -29,8 +35,11 @@ class _HomeScreenState extends State<HomeScreen> {
   final _doneToday = DoneTodayService();
   late final HomeManager _manager;
   late final Future<void> _reminderInitialization;
+  late final AppLifecycleListener _lifecycle;
+  final _statusUpdates = <String>{};
   bool _manualOrder = false;
   bool _openMapsEnabled = true;
+  bool _openingCatalog = false;
   List<AdventCalendarEntry> _entries = [];
   bool _loading = true;
   CalendarType? _filter;
@@ -46,9 +55,18 @@ class _HomeScreenState extends State<HomeScreen> {
       doneToday: _doneToday,
       analytics: widget.analytics,
     );
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(_refreshDoneToday()),
+    );
     _loadEntries();
     _loadOpenSettings();
     _reminderInitialization = _initReminders();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   Future<void> _loadOpenSettings() async {
@@ -245,13 +263,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openEntry(AdventCalendarEntry entry) async {
-    await _launcher.openEntry(
+    final opened = await _launcher.openEntry(
       context,
       entry,
       openMapsForPhysical: _openMapsEnabled,
     );
+    if (!opened || !mounted) return;
+    await _setDoneToday(entry);
     await widget.analytics.logOpenCalendar(entry);
-    await _markDoneToday(entry);
   }
 
   Future<void> _toggleFavorite(AdventCalendarEntry entry) async {
@@ -312,7 +331,7 @@ class _HomeScreenState extends State<HomeScreen> {
       drawer: AppDrawer(
         onOpenNotifications: _openReminderSettings,
         onOpenPredefined: _openPredefinedPicker,
-        onShowAbout: () {},
+        onShowAbout: () => showAboutAppDialog(context),
         openMapsEnabled: _openMapsEnabled,
         onToggleOpenMaps: (value) async {
           setState(() => _openMapsEnabled = value);
@@ -320,84 +339,159 @@ class _HomeScreenState extends State<HomeScreen> {
         },
       ),
       appBar: AppBar(
-        toolbarHeight: 80,
-        title: LayoutBuilder(
-          builder: (context, constraints) {
-            const maxHeight = 80.0;
-            final dynamicHeight = (constraints.maxWidth * 0.9).clamp(
-              64.0,
-              maxHeight,
-            );
-            return Image.asset(
-              'assets/branding.png',
-              height: dynamicHeight,
-            );
-          },
-        ),
+        title: const Text('Julekonkurrencer'),
         leading: Builder(
           builder: (context) => IconButton(
-            icon: const Icon(Icons.menu),
+            tooltip: 'Menu',
+            icon: const Icon(Icons.menu_rounded),
             onPressed: () => Scaffold.of(context).openDrawer(),
           ),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Påmindelser',
+            icon: const Icon(Icons.notifications_none_rounded),
+            onPressed: _openReminderSettings,
+          ),
+          const SizedBox(width: Dimensions.sm),
+        ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _entries.isEmpty
-          ? EmptyState(
-              icon: Icons.calendar_month,
-              title: 'Ingen kalendere endnu',
-              message:
-                  'Tilføj dine julekonkurrencer, så du nemt kan åbne dem hver dag.',
-              actionLabel: 'Tilføj din første',
-              onAction: _openEditor,
-            )
-          : Column(
-              children: [
-                CalendarFilterBar(
-                  selected: _filter,
-                  availableTypes: _availableTypes(_entries),
-                  onSelected: (value) => setState(() => _filter = value),
-                  labelBuilder: _manager.labelForType,
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: CalendarListCard(
-                      entries: _manager.groupByToday(visibleEntries),
-                      allowReorder: _filter == null,
-                      onOpen: _openEntry,
-                      onEdit: (entry) => _openEditor(entry: entry),
-                      onDelete: _deleteEntry,
-                      onToggleFavorite: _toggleFavorite,
-                      onReorder: _onReorder,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _openEditor,
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        foregroundColor: Colors.white,
-        child: const Icon(Icons.add),
+      body: SafeArea(
+        top: false,
+        child: ScreenContent(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _buildCalendarOverview(visibleEntries),
+        ),
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _loading ? null : _openAddMenu,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Tilføj kalender'),
       ),
     );
   }
 
-  Future<void> _markDoneToday(AdventCalendarEntry entry) async {
-    await _doneToday.setDone(entry.id, DateTime.now());
-    setState(() {
-      final index = _entries.indexWhere((e) => e.id == entry.id);
-      if (index >= 0) {
-        _entries[index] = entry.copyWith(doneToday: true);
-      }
-      if (!_manualOrder) {
-        _entries = _manager.sortEntries(_entries);
+  Widget _buildCalendarOverview(List<AdventCalendarEntry> visibleEntries) {
+    final overview = HomeOverview(
+      total: _entries.length,
+      usedToday: _entries.where((entry) => entry.doneToday).length,
+    );
+    if (_entries.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(
+          Dimensions.gutter,
+          Dimensions.sm,
+          Dimensions.gutter,
+          Dimensions.calendarListBottom,
+        ),
+        children: [
+          overview,
+          const SizedBox(height: Dimensions.xl),
+          EmptyState(
+            icon: Icons.calendar_month_outlined,
+            title: 'Ingen kalendere endnu',
+            message: 'Find en julekonkurrence på listen, eller tilføj en, du selv har fundet.',
+            actionLabel: 'Find julekalendere',
+            onAction: _openPredefinedPicker,
+          ),
+        ],
+      );
+    }
+
+    return CalendarListCard(
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          overview,
+          CalendarFilterBar(
+            selected: _filter,
+            availableTypes: _availableTypes(_entries),
+            onSelected: (value) => setState(() => _filter = value),
+            labelBuilder: _manager.labelForType,
+          ),
+        ],
+      ),
+      entries: _manager.groupByToday(visibleEntries),
+      allowReorder: _filter == null,
+      onOpen: _openEntry,
+      onEdit: (entry) => _openEditor(entry: entry),
+      onDelete: _deleteEntry,
+      onToggleFavorite: _toggleFavorite,
+      onToggleDoneToday: (entry) => _setDoneToday(entry, toggle: true),
+      onReorder: _onReorder,
+    );
+  }
+
+  Future<void> _setDoneToday(
+    AdventCalendarEntry entry, {
+    bool toggle = false,
+  }) async {
+    if (!_statusUpdates.add(entry.id)) return;
+    try {
+      final day = DateTime.now();
+      final done = !toggle || !await _doneToday.isDone(entry.id, day);
+      if (!mounted || !_entries.any((item) => item.id == entry.id)) return;
+      if (done) {
+        await _doneToday.setDone(entry.id, day);
       } else {
-        _alignManualOrder();
+        await _doneToday.clearDone(entry.id);
       }
+      await _refreshDoneToday();
+    } finally {
+      _statusUpdates.remove(entry.id);
+    }
+  }
+
+  Future<void> _refreshDoneToday() async {
+    final day = DateTime.now();
+    final doneIds = await _doneToday.doneIdsOn(day);
+    if (!mounted || !DateUtils.isSameDay(day, DateTime.now())) return;
+    if (!_entries.any(
+      (entry) => entry.doneToday != doneIds.contains(entry.id),
+    )) {
+      return;
+    }
+    setState(() {
+      _entries = [
+        for (final entry in _entries)
+          entry.copyWith(doneToday: doneIds.contains(entry.id)),
+      ];
     });
+  }
+
+  Future<void> _openAddMenu() async {
+    final action = await showModalBottomSheet<_AddAction>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => SafeArea(
+        top: false,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.calendar_month_outlined),
+              title: const Text('Find julekalendere'),
+              onTap: () => Navigator.of(context).pop(_AddAction.catalog),
+            ),
+            ListTile(
+              leading: const Icon(Icons.add),
+              title: const Text('Tilføj manuelt'),
+              onTap: () => Navigator.of(context).pop(_AddAction.manual),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case _AddAction.catalog:
+        await _openPredefinedPicker();
+      case _AddAction.manual:
+        await _openEditor();
+    }
   }
 
   Future<void> _addNewEntries(List<AdventCalendarEntry> newEntries) async {
@@ -414,27 +508,32 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openPredefinedPicker() async {
-    final allPredefined = await _predefinedLoader.load();
-    final existingIds = _entries.map((e) => e.id).toSet();
-    final available = allPredefined
-        .where((entry) => !existingIds.contains(entry.id))
-        .toList();
-    if (available.isEmpty) {
-      if (mounted) {
+    if (_openingCatalog) return;
+    _openingCatalog = true;
+    try {
+      final allPredefined = await _predefinedLoader.load();
+      if (!mounted) return;
+      final existingIds = _entries.map((e) => e.id).toSet();
+      final available = allPredefined
+          .where((entry) => !existingIds.contains(entry.id))
+          .toList();
+      if (available.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Ingen nye kalender at tilføje.')),
+          const SnackBar(content: Text('Ingen nye kalendere at tilføje.')),
         );
+        return;
       }
-      return;
+
+      final newOnes = await _manager.selectPredefined(
+        context: context,
+        predefined: available,
+        existingEntries: _entries,
+      );
+      if (mounted) await _addNewEntries(newOnes);
+    } finally {
+      _openingCatalog = false;
     }
-
-    if (!mounted) return;
-    final newOnes = await _manager.selectPredefined(
-      context: context,
-      predefined: available,
-      existingEntries: _entries,
-    );
-
-    await _addNewEntries(newOnes);
   }
 }
+
+enum _AddAction { catalog, manual }

@@ -5,39 +5,26 @@ import 'package:flutter_device_apps/flutter_device_apps.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/advent_calendar_entry.dart';
+import 'calendar_link.dart';
 
 class CalendarLauncher {
-  Future<void> openEntry(
+  Future<bool> openEntry(
     BuildContext context,
     AdventCalendarEntry entry, {
     required bool openMapsForPhysical,
   }) async {
     switch (entry.type) {
       case CalendarType.website:
-        await _openWebsite(context, entry);
-        break;
+        return _openWebsite(context, entry);
       case CalendarType.app:
-        await _openApp(context, entry);
-        break;
+        return _openApp(context, entry);
       case CalendarType.physical:
-        await _handlePhysical(context, entry, openMapsForPhysical);
-        break;
+        await _maybeLaunchMaps(entry.location ?? '', openMapsForPhysical);
+        return true;
       case CalendarType.email:
         await _handleEmail();
-        break;
+        return true;
     }
-  }
-
-  Future<void> _handlePhysical(
-    BuildContext context,
-    AdventCalendarEntry entry,
-    bool openMapsForPhysical,
-  ) async {
-    final location = entry.location ?? '';
-    final opened = await _maybeLaunchMaps(location, openMapsForPhysical);
-    if (opened) return;
-    if (!context.mounted) return;
-    // Ingen popup når maps er slukket; lad caller håndtere done-markering.
   }
 
   Future<bool> _maybeLaunchMaps(String location, bool enabled) async {
@@ -51,47 +38,37 @@ class CalendarLauncher {
     ];
 
     for (final uri in candidates) {
-      try {
-        final launched = await launchUrl(
-          uri,
-          mode: LaunchMode.externalApplication,
-        );
-        if (launched) return true;
-      } catch (_) {}
+      if (await _launch(uri)) return true;
     }
     return false;
   }
 
-  Future<void> _openWebsite(
+  Future<bool> _openWebsite(
     BuildContext context,
     AdventCalendarEntry entry,
   ) async {
-    final uri = _parseUrl(entry.url);
+    final uri = parseCalendarLink(entry.url);
     if (uri == null) {
       _showSnack(context, 'Ingen URL fundet for denne kalender.');
-      return;
+      return false;
     }
 
-    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-
-    if (!context.mounted) return;
-    if (!launched) {
-      _showSnack(context, 'Kunne ikke åbne linket.');
-    }
+    if (await _launch(uri)) return true;
+    if (context.mounted) _showSnack(context, 'Kunne ikke åbne linket.');
+    return false;
   }
 
-  Future<void> _openApp(BuildContext context, AdventCalendarEntry entry) async {
+  Future<bool> _openApp(BuildContext context, AdventCalendarEntry entry) async {
     if (Platform.isAndroid && (entry.appPackage ?? '').isNotEmpty) {
-      final launched = await FlutterDeviceApps.openApp(entry.appPackage!);
-      if (launched) return;
+      try {
+        if (await FlutterDeviceApps.openApp(entry.appPackage!)) return true;
+      } catch (_) {
+        // Continue to the store or the saved link.
+      }
     }
     if (Platform.isIOS && (entry.iosBundleId ?? '').isNotEmpty) {
-      final schemeUri = Uri.parse('${entry.iosBundleId}://');
-      final launched = await launchUrl(
-        schemeUri,
-        mode: LaunchMode.externalApplication,
-      );
-      if (launched) return;
+      final schemeUri = Uri.tryParse('${entry.iosBundleId}://');
+      if (schemeUri != null && await _launch(schemeUri)) return true;
     }
 
     // Fallback 1: butik fra app/bundle id.
@@ -104,30 +81,23 @@ class CalendarLauncher {
     } else if (Platform.isIOS && (entry.iosStoreLink ?? '').isNotEmpty) {
       storeLink = _iosStoreLink(entry.iosStoreLink!);
     }
-    final storeUri = _parseUrl(storeLink);
-    if (storeUri != null) {
-      final storeLaunched = await launchUrl(
-        storeUri,
-        mode: LaunchMode.externalApplication,
-      );
-      if (storeLaunched) return;
-    }
+    final storeUri = parseCalendarLink(storeLink);
+    if (storeUri != null && await _launch(storeUri)) return false;
 
     // Fallback 2: deep link / manuel url.
-    final uri = _parseUrl(entry.url);
+    final uri = parseCalendarLink(entry.url);
     if (uri == null) {
-      if (!Platform.isIOS && context.mounted) {
+      if (context.mounted) {
         _showSnack(context, 'Tilføj et link eller app-id for at åbne.');
       }
-      return;
+      return false;
     }
 
-    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-
-    if (!context.mounted) return;
-    if (!launched) {
+    if (await _launch(uri)) return true;
+    if (context.mounted) {
       _showSnack(context, 'Kunne ikke åbne app eller butik.');
     }
+    return false;
   }
 
   String? _storeLinkFromPackage({String? appPackage, String? iosBundleId}) {
@@ -152,29 +122,20 @@ class CalendarLauncher {
       final intent = Uri.parse(
         'intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_EMAIL;end',
       );
-      try {
-        await launchUrl(intent, mode: LaunchMode.externalApplication);
-      } catch (_) {}
+      await _launch(intent);
     }
   }
 
-  Uri? _parseUrl(String? link) {
-    if (link == null || link.trim().isEmpty) {
-      return null;
+  Future<bool> _launch(Uri uri) async {
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
     }
-    final trimmed = link.trim();
-    final hasScheme = Uri.tryParse(trimmed)?.hasScheme ?? false;
-    final candidate = hasScheme ? trimmed : 'https://$trimmed';
-    final uri = Uri.tryParse(candidate);
-    if (uri == null || !(uri.hasScheme && uri.host.isNotEmpty)) {
-      return null;
-    }
-    return uri;
   }
 
   void _showSnack(BuildContext context, String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 }

@@ -11,16 +11,20 @@ class AppPickerService {
   /// Preload apps at startup for faster popups.
   Future<void> warmUp() async {
     if (!Platform.isAndroid) return;
-    _cache ??= _loadInstalledApps();
-    await _cache;
+    await loadInstalledApps();
   }
 
   Future<List<AppChoice>> loadInstalledApps() async {
     if (!Platform.isAndroid) {
       return const [];
     }
-    _cache ??= _loadInstalledApps();
-    return _cache!;
+    final load = _cache ??= _loadInstalledApps();
+    try {
+      return await load;
+    } catch (_) {
+      if (identical(_cache, load)) _cache = null;
+      return const [];
+    }
   }
 
   Future<List<AppChoice>> _loadInstalledApps() async {
@@ -40,11 +44,7 @@ class AppPickerService {
       final iconBytes = app.iconBytes;
 
       choices.add(
-        AppChoice(
-          name: name,
-          packageName: package,
-          iconBytes: iconBytes,
-        ),
+        AppChoice(name: name, packageName: package, iconBytes: iconBytes),
       );
     }
 
@@ -57,32 +57,39 @@ class AppPickerService {
 
   Future<List<AppChoice>> searchIosApps(String term) async {
     if (!Platform.isIOS) return const [];
-    final query = Uri.encodeComponent(term.trim().isEmpty ? 'app' : term.trim());
+    final query = Uri.encodeComponent(
+      term.trim().isEmpty ? 'app' : term.trim(),
+    );
     final url = Uri.parse(
       'https://itunes.apple.com/search?term=$query&country=dk&entity=software&limit=10',
     );
     try {
-      final response = await http.get(url);
+      final response = await http.get(url).timeout(const Duration(seconds: 5));
       if (response.statusCode != 200) return const [];
-      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final decoded =
+          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
       final results = decoded['results'] as List<dynamic>? ?? [];
-      return results.map((item) {
-        final map = item as Map<String, dynamic>;
-        final trackName = map['trackName'] as String? ?? '';
-        final bundleId = map['bundleId'] as String? ?? '';
-        if (trackName.isEmpty || bundleId.isEmpty) {
-          return null;
-        }
-        final trackId = map['trackId']?.toString();
-        final iconUrl = map['artworkUrl100'] as String?;
-        return AppChoice(
-          name: trackName,
-          packageName: bundleId,
-          iconBytes: null,
-          iconUrl: iconUrl,
-          iosStoreId: trackId,
-        );
-      }).whereType<AppChoice>().toList();
+      return results
+          .map((item) {
+            final map = item as Map<String, dynamic>;
+            final trackName = map['trackName'] as String? ?? '';
+            final bundleId = map['bundleId'] as String? ?? '';
+            if (trackName.isEmpty || bundleId.isEmpty) {
+              return null;
+            }
+            final trackId = map['trackId']?.toString();
+            final iconUrl = map['artworkUrl100'] as String?;
+            return AppChoice(
+              name: trackName,
+              packageName: bundleId,
+              iconBytes: null,
+              iconUrl: iconUrl,
+              iosStoreId: trackId,
+              description: map['description'] as String?,
+            );
+          })
+          .whereType<AppChoice>()
+          .toList();
     } catch (_) {
       return const [];
     }
@@ -94,9 +101,10 @@ class AppPickerService {
       'https://itunes.apple.com/lookup?bundleId=$bundleId&country=dk',
     );
     try {
-      final response = await http.get(url);
+      final response = await http.get(url).timeout(const Duration(seconds: 5));
       if (response.statusCode != 200) return null;
-      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final decoded =
+          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
       final results = decoded['results'] as List<dynamic>? ?? [];
       if (results.isEmpty) return null;
       final map = results.first as Map<String, dynamic>;
@@ -109,6 +117,7 @@ class AppPickerService {
         iconBytes: null,
         iconUrl: iconUrl,
         iosStoreId: trackId,
+        description: map['description'] as String?,
       );
     } catch (_) {
       return null;
@@ -123,6 +132,7 @@ class AppChoice {
     this.iconBytes,
     this.iconUrl,
     this.iosStoreId,
+    this.description,
   });
 
   final String name;
@@ -130,4 +140,5 @@ class AppChoice {
   final Uint8List? iconBytes;
   final String? iconUrl;
   final String? iosStoreId;
+  final String? description;
 }

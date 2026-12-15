@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -37,7 +38,12 @@ void main() {
   });
 
   test('A newer remote feed can update the bundled season', () async {
-    final calendars = await loaderWithFeed('2026-11-10T00:00:00Z').load();
+    final bundled = jsonDecode(
+      await rootBundle.loadString('assets/predefined_calendars.json'),
+    ) as Map<String, dynamic>;
+    final newer = DateTime.parse(bundled['updatedAt'] as String)
+        .add(const Duration(days: 1));
+    final calendars = await loaderWithFeed(newer.toIso8601String()).load();
 
     expect(calendars.single.name, 'Ny julekalender');
   });

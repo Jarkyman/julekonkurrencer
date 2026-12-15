@@ -10,12 +10,24 @@ class DoneTodayService {
     await prefs.setString(key, _dateKey(day));
   }
 
-  Future<bool> isDone(String entryId) async {
+  Future<void> clearDone(String entryId) async {
     final prefs = await SharedPreferences.getInstance();
-    final key = _keyFor(entryId);
-    final value = prefs.getString(key);
-    if (value == null) return false;
-    return value == _dateKey(DateTime.now());
+    await prefs.remove(_keyFor(entryId));
+  }
+
+  Future<bool> isDone(String entryId, DateTime day) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_keyFor(entryId)) == _dateKey(day);
+  }
+
+  Future<Set<String>> doneIdsOn(DateTime day) async {
+    final prefs = await SharedPreferences.getInstance();
+    final dateKey = _dateKey(day);
+    return {
+      for (final key in prefs.getKeys())
+        if (key.startsWith(_prefix) && prefs.getString(key) == dateKey)
+          key.substring(_prefix.length),
+    };
   }
 
   Future<void> clearAllNotToday() async {

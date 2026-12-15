@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generatedAt": "2026-11-09T00:00:00+01:00",
-  "updatedAt": "2026-11-09T00:00:00+01:00",
+  "updatedAt": "2026-12-01T00:00:00+01:00",
   "calendars": [
     {
       "id": "bogide_julekalender_2026",
@@ -42,7 +42,7 @@
       "id": "landbrugslotteriet_julekalender_2026",
       "name": "Landbrugslotteriet",
       "kind": "website",
-      "url": "https://www.landbrugslotteriet.dk/konkurrencer/",
+      "url": "https://konkurrencer.landbrugslotteriet.dk/julekalender2026/",
       "note": "Tilmeld dig julekalenderen og stem på dit yndlingsjuleslik. Der er præmier hver dag i december."
     },
     {
@@ -65,6 +65,122 @@
       "kind": "website",
       "url": "https://julekalender.visitaarhus.dk/",
       "note": "Deltag fra 1. til 24. december og vind oplevelser og ophold i Aarhusregionen."
+    },
+    {
+      "id": "volkswagen_julekalender_2026",
+      "name": "Volkswagen",
+      "kind": "website",
+      "url": "https://jul.kampagne.volkswagen.dk/tilmelding/",
+      "note": "Tilmeld dig årets julequiz, og få dagens spørgsmål på mail i december."
+    },
+    {
+      "id": "lederne_julekalender_2026",
+      "name": "Lederne",
+      "kind": "website",
+      "url": "https://www.lederne.dk/kampagner/julekalender",
+      "note": "Få et dagligt ledelsesdilemma på mail fra 1. til 24. december."
+    },
+    {
+      "id": "xl_byg_julekalender_2026",
+      "name": "XL-BYG",
+      "kind": "website",
+      "url": "https://www.xl-byg.dk/artikel/julekalender",
+      "note": "Svar på dagens spørgsmål fra 1. til 24. december."
+    },
+    {
+      "id": "normal_julekalender_2026",
+      "name": "NORMAL",
+      "kind": "website",
+      "url": "https://spil.normal.dk/juleterningespil",
+      "note": "Spil NORMALs juleterningespil én gang om dagen frem til 24. december."
+    },
+    {
+      "id": "nemlig_com_julekalender_2026",
+      "name": "nemlig.com",
+      "kind": "website",
+      "url": "https://spil.yulsn.io/julekalender/",
+      "note": "Åbn dagens låge i nemlig.coms julekalender."
+    },
+    {
+      "id": "pluskort_julekalender_2026",
+      "name": "PlusKort",
+      "kind": "website",
+      "url": "https://pluskort.dk/aktuelt/plusjulekalender",
+      "note": "Spil med hver dag som PlusKort-medlem."
+    },
+    {
+      "id": "vitaepro_julekalender_2026",
+      "name": "VitaePro",
+      "kind": "website",
+      "url": "https://game.vitaepro.dk/julekalender-2026-leads",
+      "note": "Deltag i dagens lodtrækning. Tilmelding kræver markedsføringssamtykke."
+    },
+    {
+      "id": "clubsalling_julekalender_2026",
+      "name": "ClubSalling",
+      "kind": "app",
+      "url": "https://salling.dk/oplev-salling/clubsalling/spil/",
+      "androidPackage": "dk.dsg.clubsalling",
+      "iosStoreLink": "id1435899095",
+      "note": "Spil i ClubSalling-appen fra 1. til 24. december. Præmier afhentes i Salling."
+    },
+    {
+      "id": "bilka_plus_julekalender_2026",
+      "name": "Bilka Plus",
+      "kind": "app",
+      "url": "https://www.bilka.dk/aktuelle-konkurrencer/",
+      "androidPackage": "dk.bilka.app.release",
+      "iosStoreLink": "id845130478",
+      "note": "Find Skrab & Vind i Bilka Plus-appen fra 1. til 24. december."
+    },
+    {
+      "id": "gls_julekalender_2026",
+      "name": "GLS",
+      "kind": "website",
+      "url": "https://gls.campaign.playable.com/julekalender-2026",
+      "note": "Åbn dagens låge i GLS’ julekalender frem til 24. december."
+    },
+    {
+      "id": "fields_julekalender_2026",
+      "name": "Field’s",
+      "kind": "website",
+      "url": "https://qualifio.fields.steenstrom.dk/quiz/1871106_2390/Julekalender.html",
+      "note": "Åbn dagens låge i Field’s digitale julekalender."
+    },
+    {
+      "id": "meny_julekalender_2026",
+      "name": "MENY",
+      "kind": "app",
+      "url": "https://meny.dk/julekalender",
+      "androidPackage": "dk.meny",
+      "iosStoreLink": "id993170508",
+      "note": "Spil i MENY-appen fra 1. til 24. december. Se deltagelsesvilkårene i appen."
+    },
+    {
+      "id": "netto_plus_julekalender_2026",
+      "name": "Netto+",
+      "kind": "app",
+      "url": "https://netto.dk/adventskalender/",
+      "androidPackage": "dk.dsg.netto",
+      "iosStoreLink": "id1216226806",
+      "note": "Skrab i adventsweekenderne i Netto+-appen. Se datoerne i appen."
+    },
+    {
+      "id": "mcdonalds_julekalender_2026",
+      "name": "McDonald’s Danmark",
+      "kind": "app",
+      "androidPackage": "com.mcdonalds.mobileapp",
+      "iosStoreLink": "id1217507712",
+      "note": "Find juleaktiviteten i den danske McDonald’s-app."
+    },
+    {
+      "id": "onskeskyen_julekalender_2026",
+      "name": "Ønskeskyen",
+      "kind": "app",
+      "url": "https://onskeskyen.dk/da/",
+      "androidPackage": "com.ovdal.onskeskyen",
+      "iosStoreLink": "id973421404",
+      "note": "Find årets julekalender i Ønskeskyen."
     }
   ]
 }

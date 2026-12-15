@@ -1,6 +1,10 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../theme/dimensions.dart';
+import 'primary_button.dart';
+import 'reminder_time_picker.dart';
+import 'screen_content.dart';
 
 class ReminderSettingsResult {
   ReminderSettingsResult({required this.enabled, required this.time});
@@ -20,85 +24,59 @@ Future<ReminderSettingsResult?> showReminderSettingsSheet({
   return showModalBottomSheet<ReminderSettingsResult>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: true,
-    builder: (context) {
-      return StatefulBuilder(
-        builder: (context, setSheetState) {
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 16,
-              right: 16,
-              top: 12,
-              bottom: MediaQuery.of(context).viewInsets.bottom + 16,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Daglig påmindelse',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    Switch(
-                      value: localEnabled,
-                      onChanged: (value) {
-                        setSheetState(() => localEnabled = value);
-                      },
-                    ),
-                  ],
+    builder: (context) => StatefulBuilder(
+      builder: (context, setSheetState) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            Dimensions.gutter,
+            Dimensions.xs,
+            Dimensions.gutter,
+            Dimensions.lg,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const ScreenHeading(
+                title: 'Påmindelser',
+                description:
+                    'Vælg, hvornår du vil have besked om dagens låger.',
+              ),
+              const SizedBox(height: Dimensions.md),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Daglig påmindelse'),
+                value: localEnabled,
+                onChanged: (value) => setSheetState(() => localEnabled = value),
+              ),
+              if (localEnabled) ...[
+                ReminderTimePicker(
+                  time: localTime,
+                  onChanged: (time) => setSheetState(() => localTime = time),
                 ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 180,
-                  child: IgnorePointer(
-                    ignoring: !localEnabled,
-                    child: Opacity(
-                      opacity: localEnabled ? 1 : 0.35,
-                      child: CupertinoTimerPicker(
-                        mode: CupertinoTimerPickerMode.hm,
-                        initialTimerDuration: Duration(
-                          hours: localTime.hour,
-                          minutes: localTime.minute,
-                        ),
-                        onTimerDurationChanged: (duration) {
-                          setSheetState(() {
-                            localTime = TimeOfDay(
-                              hour: duration.inHours % 24,
-                              minute: duration.inMinutes % 60,
-                            );
-                          });
-                        },
-                      ),
-                    ),
-                  ),
-                ),
-                if (localEnabled &&
-                    defaultTargetPlatform == TargetPlatform.android)
+                if (defaultTargetPlatform == TargetPlatform.android) ...[
+                  const SizedBox(height: Dimensions.sm),
                   const Text(
                     'Android kan levere påmindelsen lidt efter det valgte tidspunkt.',
                   ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () {
-                      Navigator.of(context).pop(
-                        ReminderSettingsResult(
-                          enabled: localEnabled,
-                          time: localTime,
-                        ),
-                      );
-                    },
-                    child: const Text('Gem'),
+                ],
+              ],
+              const SizedBox(height: Dimensions.lg),
+              PrimaryButton(
+                label: 'Gem',
+                onPressed: () => Navigator.of(context).pop(
+                  ReminderSettingsResult(
+                    enabled: localEnabled,
+                    time: localTime,
                   ),
                 ),
-              ],
-            ),
-          );
-        },
-      );
-    },
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
   );
 }
